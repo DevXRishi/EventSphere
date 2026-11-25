@@ -1,2 +1,1 @@
-﻿package com.eventsphere.event.service;
-
+package com.eventsphere.event.service;

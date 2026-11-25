@@ -1,2 +1,1 @@
-﻿package com.eventsphere.common.config;
-
+package com.eventsphere.common.config;

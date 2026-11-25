@@ -1,2 +1,1 @@
-﻿package com.eventsphere.event.entity;
-
+package com.eventsphere.event.entity;

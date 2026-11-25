@@ -1,2 +1,1 @@
-﻿package com.eventsphere.inventory.dto;
-
+package com.eventsphere.inventory.dto;

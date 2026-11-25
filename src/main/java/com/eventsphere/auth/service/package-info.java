@@ -1,2 +1,1 @@
-﻿package com.eventsphere.auth.service;
-
+package com.eventsphere.auth.service;

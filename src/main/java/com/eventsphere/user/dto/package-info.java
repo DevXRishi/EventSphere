@@ -1,2 +1,1 @@
-﻿package com.eventsphere.user.dto;
-
+package com.eventsphere.user.dto;

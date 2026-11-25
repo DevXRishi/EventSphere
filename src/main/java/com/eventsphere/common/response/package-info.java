@@ -1,2 +1,1 @@
-﻿package com.eventsphere.common.response;
-
+package com.eventsphere.common.response;

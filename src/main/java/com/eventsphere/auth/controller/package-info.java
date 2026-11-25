@@ -1,2 +1,1 @@
-﻿package com.eventsphere.auth.controller;
-
+package com.eventsphere.auth.controller;

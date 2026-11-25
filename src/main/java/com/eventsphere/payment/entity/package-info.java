@@ -1,2 +1,1 @@
-﻿package com.eventsphere.payment.entity;
-
+package com.eventsphere.payment.entity;

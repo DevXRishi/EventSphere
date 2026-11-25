@@ -1,2 +1,1 @@
-﻿package com.eventsphere.common.exception;
-
+package com.eventsphere.common.exception;

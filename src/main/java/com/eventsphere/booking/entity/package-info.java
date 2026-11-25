@@ -1,2 +1,1 @@
-﻿package com.eventsphere.booking.entity;
-
+package com.eventsphere.booking.entity;

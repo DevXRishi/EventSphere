@@ -1,2 +1,1 @@
-﻿package com.eventsphere.common.util;
-
+package com.eventsphere.common.util;
