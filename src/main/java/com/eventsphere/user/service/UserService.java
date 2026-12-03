@@ -10,9 +10,14 @@ import com.eventsphere.user.entity.UserRole;
 import com.eventsphere.user.repository.RoleRepository;
 import com.eventsphere.user.repository.UserRepository;
 import com.eventsphere.user.repository.UserRoleRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Locale;
@@ -30,15 +35,23 @@ public class UserService {
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate requiresNewTxTemplate;
+    private final TransactionTemplate readOnlyTxTemplate;
 
     public UserService(UserRepository userRepository,
                        RoleRepository roleRepository,
                        UserRoleRepository userRoleRepository,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder,
+                       PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.requiresNewTxTemplate = new TransactionTemplate(transactionManager);
+        this.requiresNewTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readOnlyTxTemplate = new TransactionTemplate(transactionManager);
+        this.readOnlyTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readOnlyTxTemplate.setReadOnly(true);
     }
 
     @Transactional
@@ -87,6 +100,47 @@ public class UserService {
         User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + normalizedEmail));
 
+        return buildUserProfile(user);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public UserProfileResponse becomeOrganizer(Long userId) {
+        try {
+            return requiresNewTxTemplate.execute(status -> activateOrganizerRole(userId));
+        } catch (DataIntegrityViolationException ex) {
+            return readOnlyTxTemplate.execute(status -> {
+                if (hasOrganizerRole(userId)) {
+                    User user = userRepository.findById(userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+                    return buildUserProfile(user);
+                }
+                throw ex;
+            });
+        }
+    }
+
+    private UserProfileResponse activateOrganizerRole(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+
+        if (!hasOrganizerRole(userId)) {
+            Role organizerRole = roleRepository.findByRoleName("ORGANIZER")
+                    .or(() -> roleRepository.findByRoleName("ROLE_ORGANIZER"))
+                    .orElseThrow(() -> new ResourceNotFoundException("Organizer role not configured in database"));
+
+            UserRole userRole = new UserRole(user, organizerRole);
+            userRoleRepository.saveAndFlush(userRole);
+        }
+
+        return buildUserProfile(user);
+    }
+
+    private boolean hasOrganizerRole(Long userId) {
+        return userRoleRepository.existsByUser_UserIdAndRole_RoleName(userId, "ORGANIZER")
+                || userRoleRepository.existsByUser_UserIdAndRole_RoleName(userId, "ROLE_ORGANIZER");
+    }
+
+    private UserProfileResponse buildUserProfile(User user) {
         List<UserRole> userRoles = userRoleRepository.findByUser_UserId(user.getUserId());
         Set<String> roleNames = userRoles.stream()
                 .map(ur -> ur.getRole().getRoleName())

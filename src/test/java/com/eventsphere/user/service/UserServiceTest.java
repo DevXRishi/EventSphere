@@ -18,7 +18,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.lang.reflect.Method;
@@ -49,6 +51,9 @@ class UserServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     @InjectMocks
     private UserService userService;
@@ -249,5 +254,87 @@ class UserServiceTest {
 
         assertEquals("user.name@domain.com", response.getEmail());
         assertNull(response.getPhone());
+    }
+
+    @Test
+    @DisplayName("becomeOrganizer adds ORGANIZER role while preserving existing CUSTOMER role")
+    void becomeOrganizer_successfulActivation() {
+        User user = new User("Alice", "alice@example.com", "hash", null);
+        user.setUserId(10L);
+
+        Role organizerRole = new Role("ORGANIZER", "Event organizer");
+        organizerRole.setRoleId(2L);
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRepository.existsByUser_UserIdAndRole_RoleName(10L, "ORGANIZER")).thenReturn(false);
+        when(userRoleRepository.existsByUser_UserIdAndRole_RoleName(10L, "ROLE_ORGANIZER")).thenReturn(false);
+        when(roleRepository.findByRoleName("ORGANIZER")).thenReturn(Optional.of(organizerRole));
+
+        UserRole customerUr = new UserRole(user, customerRole);
+        UserRole organizerUr = new UserRole(user, organizerRole);
+        when(userRoleRepository.findByUser_UserId(10L)).thenReturn(java.util.List.of(customerUr, organizerUr));
+
+        UserProfileResponse response = userService.becomeOrganizer(10L);
+
+        assertNotNull(response);
+        assertEquals(2, response.getRoles().size());
+        assertTrue(response.getRoles().contains("CUSTOMER"), "Customer role must be preserved");
+        assertTrue(response.getRoles().contains("ORGANIZER"), "Organizer role must be added");
+        assertFalse(response.getRoles().contains("ADMIN"), "Admin role must never be granted");
+
+        verify(userRoleRepository).saveAndFlush(any(UserRole.class));
+    }
+
+    @Test
+    @DisplayName("becomeOrganizer is idempotent when user already has ORGANIZER role")
+    void becomeOrganizer_idempotentWhenAlreadyOrganizer() {
+        User user = new User("Alice", "alice@example.com", "hash", null);
+        user.setUserId(10L);
+
+        Role organizerRole = new Role("ORGANIZER", "Event organizer");
+        organizerRole.setRoleId(2L);
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRepository.existsByUser_UserIdAndRole_RoleName(10L, "ORGANIZER")).thenReturn(true);
+
+        UserRole customerUr = new UserRole(user, customerRole);
+        UserRole organizerUr = new UserRole(user, organizerRole);
+        when(userRoleRepository.findByUser_UserId(10L)).thenReturn(java.util.List.of(customerUr, organizerUr));
+
+        UserProfileResponse response = userService.becomeOrganizer(10L);
+
+        assertNotNull(response);
+        assertTrue(response.getRoles().contains("ORGANIZER"));
+        verify(userRoleRepository, never()).saveAndFlush(any(UserRole.class));
+    }
+
+    @Test
+    @DisplayName("becomeOrganizer recovers idempotently when concurrent request triggers PK constraint violation")
+    void becomeOrganizer_concurrentInsertConflictRecoversIdempotently() {
+        User user = new User("Alice", "alice@example.com", "hash", null);
+        user.setUserId(10L);
+
+        Role organizerRole = new Role("ORGANIZER", "Event organizer");
+        organizerRole.setRoleId(2L);
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRepository.existsByUser_UserIdAndRole_RoleName(10L, "ORGANIZER"))
+                .thenReturn(false)
+                .thenReturn(true);
+        when(userRoleRepository.existsByUser_UserIdAndRole_RoleName(10L, "ROLE_ORGANIZER")).thenReturn(false);
+        when(roleRepository.findByRoleName("ORGANIZER")).thenReturn(Optional.of(organizerRole));
+        when(userRoleRepository.saveAndFlush(any(UserRole.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint user_roles_pkey"));
+
+        UserRole customerUr = new UserRole(user, customerRole);
+        UserRole organizerUr = new UserRole(user, organizerRole);
+        when(userRoleRepository.findByUser_UserId(10L)).thenReturn(java.util.List.of(customerUr, organizerUr));
+
+        UserProfileResponse response = userService.becomeOrganizer(10L);
+
+        assertNotNull(response);
+        assertTrue(response.getRoles().contains("CUSTOMER"));
+        assertTrue(response.getRoles().contains("ORGANIZER"));
+        assertFalse(response.getRoles().contains("ADMIN"));
     }
 }

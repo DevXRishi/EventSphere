@@ -65,6 +65,11 @@ public class CustomUserDetails implements UserDetails {
         return email;
     }
 
+    public boolean isAdmin() {
+        return authorities != null && authorities.stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return authorities;

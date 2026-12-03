@@ -94,6 +94,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
                                 "/api/v1/users/**",
+                                "/api/v1/categories/**",
+                                "/api/v1/venues/**",
+                                "/api/v1/events/**",
+                                "/api/v1/shows/**",
                                 "/api/health",
                                 "/actuator/**"
                         )
@@ -110,6 +114,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events/*/shows").permitAll()
                         .requestMatchers("/api/health", "/actuator/health", "/error").permitAll()
                         .anyRequest().authenticated()
                 )

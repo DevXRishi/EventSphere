@@ -12,6 +12,8 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     boolean existsBySlug(String slug);
 
+    boolean existsBySlugAndEventIdNot(String slug, Long eventId);
+
     List<Event> findByOrganizer_UserId(Long organizerId);
 
     List<Event> findByStatus(Event.EventStatus status);
