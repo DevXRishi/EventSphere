@@ -23,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Instant;
@@ -183,7 +184,7 @@ class EventServiceTest {
         event.setEventId(200L);
         event.setStatus(Event.EventStatus.DRAFT);
 
-        when(eventRepository.findById(200L)).thenReturn(Optional.of(event));
+        when(eventRepository.findWithDetailsByEventId(200L)).thenReturn(Optional.of(event));
 
         assertThrows(ResourceNotFoundException.class, () ->
                 eventService.getEventById(200L, 999L, false)
@@ -203,12 +204,47 @@ class EventServiceTest {
         event.setEventId(200L);
         event.setStatus(Event.EventStatus.DRAFT);
 
-        when(eventRepository.findById(200L)).thenReturn(Optional.of(event));
+        when(eventRepository.findWithDetailsByEventId(200L)).thenReturn(Optional.of(event));
 
         EventResponse response = eventService.getEventById(200L, 20L, false);
 
         assertNotNull(response);
         assertEquals("DRAFT", response.status());
+    }
+
+    @Test
+    @DisplayName("Anonymous caller receives 401 on draft and missing events, and 200 on published event by ID or slug")
+    void testAnonymousVisibilityByIdAndSlug() {
+        User organizer = new User("Bob Organizer", "bob@example.com", "hash", "111");
+        organizer.setUserId(20L);
+        Category category = new Category("Technology", "Tech events");
+        category.setCategoryId(3L);
+
+        Event draft = new Event(organizer, category, "Draft Event", "draft-event", "Desc", null);
+        draft.setEventId(201L);
+        draft.setStatus(Event.EventStatus.DRAFT);
+
+        Event published = new Event(organizer, category, "Live Event", "live-event", "Desc", null);
+        published.setEventId(202L);
+        published.setStatus(Event.EventStatus.PUBLISHED);
+
+        when(eventRepository.findWithDetailsByEventId(201L)).thenReturn(Optional.of(draft));
+        when(eventRepository.findWithDetailsByEventId(999L)).thenReturn(Optional.empty());
+        when(eventRepository.findWithDetailsByEventId(202L)).thenReturn(Optional.of(published));
+        when(eventRepository.findWithDetailsBySlug("draft-event")).thenReturn(Optional.of(draft));
+        when(eventRepository.findWithDetailsBySlug("missing-slug")).thenReturn(Optional.empty());
+        when(eventRepository.findWithDetailsBySlug("live-event")).thenReturn(Optional.of(published));
+
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () -> eventService.getEventById(201L, null, false));
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () -> eventService.getEventById(999L, null, false));
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () -> eventService.getEventBySlug("draft-event", null, false));
+        assertThrows(AuthenticationCredentialsNotFoundException.class, () -> eventService.getEventBySlug("missing-slug", null, false));
+
+        assertEquals("live-event", eventService.getEventById(202L, null, false).slug());
+        assertEquals(202L, eventService.getEventBySlug("live-event", null, false).eventId());
+        assertThrows(ResourceNotFoundException.class, () -> eventService.getEventBySlug("draft-event", 999L, false));
+        assertEquals("DRAFT", eventService.getEventBySlug("draft-event", 20L, false).status());
+        assertEquals("DRAFT", eventService.getEventBySlug("draft-event", 888L, true).status());
     }
 
     @Test

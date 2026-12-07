@@ -88,7 +88,7 @@ public class ShowService {
         }
 
         if (event.getStatus() == Event.EventStatus.PUBLISHED) {
-            return showRepository.findByEvent_EventIdAndStatus(eventId, Show.ShowStatus.SCHEDULED)
+            return showRepository.findByEvent_EventIdAndStatusOrderByStartsAtAscShowIdAsc(eventId, Show.ShowStatus.SCHEDULED)
                     .stream()
                     .map(ShowResponse::fromEntity)
                     .toList();
@@ -102,7 +102,7 @@ public class ShowService {
             throw new ResourceNotFoundException("Event not found with id: " + eventId);
         }
 
-        return showRepository.findByEvent_EventId(eventId)
+        return showRepository.findByEvent_EventIdOrderByStartsAtAscShowIdAsc(eventId)
                 .stream()
                 .map(ShowResponse::fromEntity)
                 .toList();

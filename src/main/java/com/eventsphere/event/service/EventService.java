@@ -18,6 +18,7 @@ import com.eventsphere.user.entity.User;
 import com.eventsphere.user.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -97,12 +98,34 @@ public class EventService {
     }
 
     public EventResponse getEventById(Long eventId, Long currentUserId, boolean isAdmin) {
-        Event event = getEventEntity(eventId);
+        Event event = eventRepository.findWithDetailsByEventId(eventId).orElse(null);
+        return getAccessibleEvent(event, currentUserId, isAdmin, "Event not found with id: " + eventId);
+    }
 
-        if (event.getStatus() != Event.EventStatus.PUBLISHED) {
-            if (!isOwner(event, currentUserId) && !isAdmin) {
-                throw new ResourceNotFoundException("Event not found with id: " + eventId);
+    public EventResponse getEventBySlug(String slug, Long currentUserId, boolean isAdmin) {
+        String normalizedSlug = slug != null ? slug.trim() : "";
+        Event event = normalizedSlug.isEmpty() ? null : eventRepository.findWithDetailsBySlug(normalizedSlug).orElse(null);
+        return getAccessibleEvent(event, currentUserId, isAdmin, "Event not found with slug: " + normalizedSlug);
+    }
+
+    private EventResponse getAccessibleEvent(Event event, Long currentUserId, boolean isAdmin, String notFoundMessage) {
+        if (event == null) {
+            if (currentUserId == null) {
+                throw new AuthenticationCredentialsNotFoundException("Authentication is required to access this resource");
             }
+            throw new ResourceNotFoundException(notFoundMessage);
+        }
+
+        if (event.getStatus() == Event.EventStatus.PUBLISHED) {
+            return EventResponse.fromEntity(event);
+        }
+
+        if (currentUserId == null) {
+            throw new AuthenticationCredentialsNotFoundException("Authentication is required to access this resource");
+        }
+
+        if (!isOwner(event, currentUserId) && !isAdmin) {
+            throw new ResourceNotFoundException(notFoundMessage);
         }
 
         return EventResponse.fromEntity(event);

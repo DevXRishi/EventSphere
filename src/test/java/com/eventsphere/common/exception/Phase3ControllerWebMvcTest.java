@@ -7,6 +7,7 @@ import com.eventsphere.event.controller.EventController;
 import com.eventsphere.event.dto.CreateCategoryRequest;
 import com.eventsphere.event.dto.CreateEventRequest;
 import com.eventsphere.event.service.CategoryService;
+import com.eventsphere.event.service.EventDiscoveryService;
 import com.eventsphere.event.service.EventService;
 import com.eventsphere.show.controller.ShowController;
 import com.eventsphere.show.dto.CreateShowRequest;
@@ -57,6 +58,9 @@ class Phase3ControllerWebMvcTest {
 
     @MockBean
     private EventService eventService;
+
+    @MockBean
+    private EventDiscoveryService eventDiscoveryService;
 
     @MockBean
     private ShowService showService;
@@ -153,5 +157,22 @@ class Phase3ControllerWebMvcTest {
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.error").value("Conflict"))
                 .andExpect(jsonPath("$.message").value("Request conflicts with an existing resource or constraint"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/events returns 400 Bad Request for malformed query parameter type")
+    void discoverEvents_malformedTimestampOrCategoryId_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/events")
+                        .param("from", "not-an-iso-timestamp"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'from'"));
+
+        mockMvc.perform(get("/api/v1/events")
+                        .param("categoryId", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'categoryId'"));
     }
 }

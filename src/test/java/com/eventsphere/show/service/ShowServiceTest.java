@@ -323,4 +323,36 @@ class ShowServiceTest {
                 showService.cancelShow(700L, 999L, false)
         );
     }
+
+    @Test
+    @DisplayName("Get shows for published event returns scheduled shows in deterministic chronological order")
+    void testGetShowsForPublishedEventDeterministicOrder() {
+        User organizer = new User("Alice", "alice@example.com", "hash", "123");
+        organizer.setUserId(10L);
+
+        Event event = new Event(organizer, null, "Rock Night", "rock-night", "Desc", null);
+        event.setEventId(50L);
+        event.setStatus(Event.EventStatus.PUBLISHED);
+
+        Venue venue = new Venue("Stadium", "Road 1", "Nagpur", "MH", "India", "440001", 5000, organizer);
+        venue.setVenueId(200L);
+
+        Instant t1 = Instant.now().plusSeconds(3600);
+        Instant t2 = Instant.now().plusSeconds(7200);
+        Show s1 = new Show(event, venue, t1, t1.plusSeconds(1800));
+        s1.setShowId(1L);
+        Show s2 = new Show(event, venue, t2, t2.plusSeconds(1800));
+        s2.setShowId(2L);
+
+        when(eventRepository.findById(50L)).thenReturn(Optional.of(event));
+        when(showRepository.findByEvent_EventIdAndStatusOrderByStartsAtAscShowIdAsc(50L, Show.ShowStatus.SCHEDULED))
+                .thenReturn(java.util.List.of(s1, s2));
+
+        java.util.List<ShowResponse> shows = showService.getShowsForEvent(50L, null, false);
+
+        assertEquals(2, shows.size());
+        assertEquals(1L, shows.get(0).showId());
+        assertEquals(2L, shows.get(1).showId());
+        assertEquals("Nagpur", shows.get(0).venueCity());
+    }
 }

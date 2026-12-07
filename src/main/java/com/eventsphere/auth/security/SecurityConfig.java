@@ -115,7 +115,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/events/*/shows").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events/my-events").hasAnyRole("ORGANIZER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events/{eventId:\\d+}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events/slug/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events/{eventId:\\d+}/shows").permitAll()
                         .requestMatchers("/api/health", "/actuator/health", "/error").permitAll()
                         .anyRequest().authenticated()
                 )
