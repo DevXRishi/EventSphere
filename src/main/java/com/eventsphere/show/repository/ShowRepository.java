@@ -2,14 +2,17 @@ package com.eventsphere.show.repository;
 
 import com.eventsphere.event.entity.Event;
 import com.eventsphere.show.entity.Show;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface ShowRepository extends JpaRepository<Show, Long> {
 
@@ -24,6 +27,25 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
 
         String getCity();
     }
+
+    @Query("SELECT s.venue.venueId FROM Show s WHERE s.showId = :showId")
+    Optional<Long> findVenueIdByShowId(@Param("showId") Long showId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Show s WHERE s.showId = :showId")
+    Optional<Show> findByIdWithLock(@Param("showId") Long showId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Show s WHERE s.venue.venueId = :venueId " +
+            "AND s.status <> :excludedShowStatus " +
+            "AND EXISTS (SELECT 1 FROM Event e WHERE e = s.event AND e.status <> :excludedEventStatus) " +
+            "ORDER BY s.showId ASC")
+    List<Show> findRelevantShowsByVenueIdOrderByShowIdAscWithLock(@Param("venueId") Long venueId,
+                                                                   @Param("excludedShowStatus") Show.ShowStatus excludedShowStatus,
+                                                                   @Param("excludedEventStatus") Event.EventStatus excludedEventStatus);
+
+    @EntityGraph(attributePaths = {"event", "event.organizer", "venue"})
+    Optional<Show> findWithDetailsByShowId(Long showId);
 
     List<Show> findByEvent_EventId(Long eventId);
 

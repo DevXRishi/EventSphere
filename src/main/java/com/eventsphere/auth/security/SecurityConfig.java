@@ -120,6 +120,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/events/{eventId:\\d+}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/events/slug/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/events/{eventId:\\d+}/shows").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shows/{showId:\\d+}/ticket-types").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shows/{showId:\\d+}/ticket-types/{ticketTypeId:\\d+}").permitAll()
                         .requestMatchers("/api/health", "/actuator/health", "/error").permitAll()
                         .anyRequest().authenticated()
                 )

@@ -52,6 +52,9 @@ public class ShowTicketType {
     @Column(name = "sales_end_at")
     private Instant salesEndAt;
 
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -71,6 +74,7 @@ public class ShowTicketType {
         this.totalQuantity = totalQuantity;
         this.heldQuantity = 0;
         this.soldQuantity = 0;
+        this.active = true;
     }
 
     public Long getTicketTypeId() {
@@ -153,6 +157,21 @@ public class ShowTicketType {
         this.salesEndAt = salesEndAt;
     }
 
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public int getAvailableQuantity() {
+        int total = totalQuantity != null ? totalQuantity : 0;
+        int held = heldQuantity != null ? heldQuantity : 0;
+        int sold = soldQuantity != null ? soldQuantity : 0;
+        return total - held - sold;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -190,6 +209,7 @@ public class ShowTicketType {
                 ", totalQuantity=" + totalQuantity +
                 ", heldQuantity=" + heldQuantity +
                 ", soldQuantity=" + soldQuantity +
+                ", active=" + active +
                 ", createdAt=" + createdAt +
                 ", updatedAt=" + updatedAt +
                 '}';
