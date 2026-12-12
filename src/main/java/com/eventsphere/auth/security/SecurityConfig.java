@@ -98,6 +98,7 @@ public class SecurityConfig {
                                 "/api/v1/venues/**",
                                 "/api/v1/events/**",
                                 "/api/v1/shows/**",
+                                "/api/v1/bookings/**",
                                 "/api/health",
                                 "/actuator/**"
                         )

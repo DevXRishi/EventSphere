@@ -1,5 +1,6 @@
 package com.eventsphere.show.service;
 
+import com.eventsphere.booking.service.BookingExpirationService;
 import com.eventsphere.common.exception.BadRequestException;
 import com.eventsphere.common.exception.DuplicateResourceException;
 import com.eventsphere.common.exception.InvalidStateTransitionException;
@@ -27,13 +28,16 @@ public class ShowService {
     private final ShowRepository showRepository;
     private final EventRepository eventRepository;
     private final VenueRepository venueRepository;
+    private final BookingExpirationService bookingExpirationService;
 
     public ShowService(ShowRepository showRepository,
                        EventRepository eventRepository,
-                       VenueRepository venueRepository) {
+                       VenueRepository venueRepository,
+                       BookingExpirationService bookingExpirationService) {
         this.showRepository = showRepository;
         this.eventRepository = eventRepository;
         this.venueRepository = venueRepository;
+        this.bookingExpirationService = bookingExpirationService;
     }
 
     @Transactional
@@ -110,7 +114,7 @@ public class ShowService {
 
     @Transactional
     public ShowResponse cancelShow(Long showId, Long currentUserId, boolean isAdmin) {
-        Show show = showRepository.findById(showId)
+        Show show = showRepository.findByIdWithLock(showId)
                 .orElseThrow(() -> new ResourceNotFoundException("Show not found with id: " + showId));
 
         Event event = show.getEvent();
@@ -129,6 +133,11 @@ public class ShowService {
             throw new InvalidStateTransitionException(
                     "Cannot cancel the last scheduled show of a published event; cancel the event instead");
         }
+
+        bookingExpirationService.releaseHoldsOrRejectConfirmedForShows(
+                List.of(showId),
+                "Cannot cancel show because confirmed bookings exist"
+        );
 
         show.setStatus(Show.ShowStatus.CANCELLED);
         Show saved = showRepository.save(show);

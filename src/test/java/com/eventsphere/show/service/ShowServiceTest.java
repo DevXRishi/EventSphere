@@ -1,5 +1,6 @@
 package com.eventsphere.show.service;
 
+import com.eventsphere.booking.service.BookingExpirationService;
 import com.eventsphere.common.exception.BadRequestException;
 import com.eventsphere.common.exception.DuplicateResourceException;
 import com.eventsphere.common.exception.InvalidStateTransitionException;
@@ -30,7 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,6 +48,9 @@ class ShowServiceTest {
 
     @Mock
     private VenueRepository venueRepository;
+
+    @Mock
+    private BookingExpirationService bookingExpirationService;
 
     @InjectMocks
     private ShowService showService;
@@ -232,12 +239,14 @@ class ShowServiceTest {
         show.setShowId(700L);
         show.setStatus(Show.ShowStatus.SCHEDULED);
 
-        when(showRepository.findById(700L)).thenReturn(Optional.of(show));
+        when(showRepository.findByIdWithLock(700L)).thenReturn(Optional.of(show));
         when(showRepository.save(any(Show.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ShowResponse response = showService.cancelShow(700L, 10L, false);
 
         assertEquals("CANCELLED", response.status());
+        verify(bookingExpirationService).releaseHoldsOrRejectConfirmedForShows(
+                eq(java.util.List.of(700L)), anyString());
     }
 
     @Test
@@ -254,7 +263,7 @@ class ShowServiceTest {
         show.setShowId(700L);
         show.setStatus(Show.ShowStatus.SCHEDULED);
 
-        when(showRepository.findById(700L)).thenReturn(Optional.of(show));
+        when(showRepository.findByIdWithLock(700L)).thenReturn(Optional.of(show));
         when(showRepository.countByEvent_EventIdAndStatus(50L, Show.ShowStatus.SCHEDULED)).thenReturn(1L);
 
         assertThrows(InvalidStateTransitionException.class, () ->
@@ -276,13 +285,15 @@ class ShowServiceTest {
         show.setShowId(700L);
         show.setStatus(Show.ShowStatus.SCHEDULED);
 
-        when(showRepository.findById(700L)).thenReturn(Optional.of(show));
+        when(showRepository.findByIdWithLock(700L)).thenReturn(Optional.of(show));
         when(showRepository.countByEvent_EventIdAndStatus(50L, Show.ShowStatus.SCHEDULED)).thenReturn(2L);
         when(showRepository.save(any(Show.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ShowResponse response = showService.cancelShow(700L, 10L, false);
 
         assertEquals("CANCELLED", response.status());
+        verify(bookingExpirationService).releaseHoldsOrRejectConfirmedForShows(
+                eq(java.util.List.of(700L)), anyString());
     }
 
     @Test
@@ -298,7 +309,7 @@ class ShowServiceTest {
         show.setShowId(700L);
         show.setStatus(Show.ShowStatus.CANCELLED);
 
-        when(showRepository.findById(700L)).thenReturn(Optional.of(show));
+        when(showRepository.findByIdWithLock(700L)).thenReturn(Optional.of(show));
 
         assertThrows(InvalidStateTransitionException.class, () ->
                 showService.cancelShow(700L, 10L, false)
@@ -317,10 +328,34 @@ class ShowServiceTest {
         Show show = new Show(event, null, Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200));
         show.setShowId(700L);
 
-        when(showRepository.findById(700L)).thenReturn(Optional.of(show));
+        when(showRepository.findByIdWithLock(700L)).thenReturn(Optional.of(show));
 
         assertThrows(AccessDeniedException.class, () ->
                 showService.cancelShow(700L, 999L, false)
+        );
+    }
+
+    @Test
+    @DisplayName("Cancel show rejects cancellation with 409 conflict when confirmed bookings exist")
+    void testCancelShowRejectedWhenConfirmedBookingsExist() {
+        User organizer = new User("Alice", "alice@example.com", "hash", "123");
+        organizer.setUserId(10L);
+
+        Event event = new Event(organizer, null, "Rock Night", "rock-night", "Desc", null);
+        event.setEventId(50L);
+        event.setStatus(Event.EventStatus.DRAFT);
+
+        Show show = new Show(event, null, Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200));
+        show.setShowId(700L);
+        show.setStatus(Show.ShowStatus.SCHEDULED);
+
+        when(showRepository.findByIdWithLock(700L)).thenReturn(Optional.of(show));
+        doThrow(new InvalidStateTransitionException("Cannot cancel show because confirmed bookings exist"))
+                .when(bookingExpirationService)
+                .releaseHoldsOrRejectConfirmedForShows(eq(java.util.List.of(700L)), anyString());
+
+        assertThrows(InvalidStateTransitionException.class, () ->
+                showService.cancelShow(700L, 10L, false)
         );
     }
 

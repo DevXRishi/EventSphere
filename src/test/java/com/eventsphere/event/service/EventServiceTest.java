@@ -1,5 +1,6 @@
 package com.eventsphere.event.service;
 
+import com.eventsphere.booking.service.BookingExpirationService;
 import com.eventsphere.common.exception.BadRequestException;
 import com.eventsphere.common.exception.InvalidStateTransitionException;
 import com.eventsphere.common.exception.ResourceNotFoundException;
@@ -36,6 +37,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,6 +59,9 @@ class EventServiceTest {
 
     @Mock
     private ShowRepository showRepository;
+
+    @Mock
+    private BookingExpirationService bookingExpirationService;
 
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -458,7 +466,7 @@ class EventServiceTest {
     }
 
     @Test
-    @DisplayName("Cancel event transitions status to CANCELLED")
+    @DisplayName("Cancel event locks event and shows, releases holds, and transitions status to CANCELLED")
     void testCancelEventSuccess() {
         User organizer = new User("Bob Organizer", "bob@example.com", "hash", "111");
         organizer.setUserId(20L);
@@ -470,12 +478,44 @@ class EventServiceTest {
         event.setEventId(200L);
         event.setStatus(Event.EventStatus.PUBLISHED);
 
-        when(eventRepository.findById(200L)).thenReturn(Optional.of(event));
+        Show show = new Show(event, null, Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200));
+        show.setShowId(501L);
+
+        when(eventRepository.findByIdWithLock(200L)).thenReturn(Optional.of(event));
+        when(showRepository.findByEventIdOrderByShowIdAscWithLock(200L)).thenReturn(List.of(show));
         when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         EventResponse response = eventService.cancelEvent(200L, 20L, false);
 
         assertEquals("CANCELLED", response.status());
+        verify(bookingExpirationService).releaseHoldsOrRejectConfirmedForShows(eq(List.of(501L)), anyString());
+    }
+
+    @Test
+    @DisplayName("Cancel event rejects cancellation when confirmed bookings exist")
+    void testCancelEventRejectedWhenConfirmedBookingsExist() {
+        User organizer = new User("Bob Organizer", "bob@example.com", "hash", "111");
+        organizer.setUserId(20L);
+
+        Category category = new Category("Technology", "Tech events");
+        category.setCategoryId(3L);
+
+        Event event = new Event(organizer, category, "Live Event", "live-event", "Desc", null);
+        event.setEventId(200L);
+        event.setStatus(Event.EventStatus.PUBLISHED);
+
+        Show show = new Show(event, null, Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200));
+        show.setShowId(501L);
+
+        when(eventRepository.findByIdWithLock(200L)).thenReturn(Optional.of(event));
+        when(showRepository.findByEventIdOrderByShowIdAscWithLock(200L)).thenReturn(List.of(show));
+        doThrow(new InvalidStateTransitionException("Cannot cancel event because confirmed bookings exist"))
+                .when(bookingExpirationService)
+                .releaseHoldsOrRejectConfirmedForShows(eq(List.of(501L)), anyString());
+
+        assertThrows(InvalidStateTransitionException.class, () ->
+                eventService.cancelEvent(200L, 20L, false)
+        );
     }
 
     @Test
@@ -491,7 +531,7 @@ class EventServiceTest {
         event.setEventId(200L);
         event.setStatus(Event.EventStatus.CANCELLED);
 
-        when(eventRepository.findById(200L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdWithLock(200L)).thenReturn(Optional.of(event));
 
         assertThrows(InvalidStateTransitionException.class, () ->
                 eventService.cancelEvent(200L, 20L, false)

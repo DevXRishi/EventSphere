@@ -36,6 +36,10 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
     Optional<Show> findByIdWithLock(@Param("showId") Long showId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Show s WHERE s.event.eventId = :eventId ORDER BY s.showId ASC")
+    List<Show> findByEventIdOrderByShowIdAscWithLock(@Param("eventId") Long eventId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Show s WHERE s.venue.venueId = :venueId " +
             "AND s.status <> :excludedShowStatus " +
             "AND EXISTS (SELECT 1 FROM Event e WHERE e = s.event AND e.status <> :excludedEventStatus) " +

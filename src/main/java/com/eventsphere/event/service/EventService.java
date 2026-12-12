@@ -1,5 +1,6 @@
 package com.eventsphere.event.service;
 
+import com.eventsphere.booking.service.BookingExpirationService;
 import com.eventsphere.common.exception.BadRequestException;
 import com.eventsphere.common.exception.DuplicateResourceException;
 import com.eventsphere.common.exception.InvalidStateTransitionException;
@@ -40,17 +41,20 @@ public class EventService {
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
     private final ShowRepository showRepository;
+    private final BookingExpirationService bookingExpirationService;
     private final TransactionTemplate requiresNewTxTemplate;
 
     public EventService(EventRepository eventRepository,
                         CategoryRepository categoryRepository,
                         UserRepository userRepository,
                         ShowRepository showRepository,
+                        BookingExpirationService bookingExpirationService,
                         PlatformTransactionManager transactionManager) {
         this.eventRepository = eventRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
         this.showRepository = showRepository;
+        this.bookingExpirationService = bookingExpirationService;
         this.requiresNewTxTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -205,12 +209,21 @@ public class EventService {
 
     @Transactional
     public EventResponse cancelEvent(Long eventId, Long currentUserId, boolean isAdmin) {
-        Event event = getEventEntity(eventId);
+        Event event = eventRepository.findByIdWithLock(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
         verifyOwnership(event, currentUserId, isAdmin, "You do not have permission to cancel this event");
 
         if (event.getStatus() == Event.EventStatus.CANCELLED || event.getStatus() == Event.EventStatus.COMPLETED) {
             throw new InvalidStateTransitionException("Cannot cancel event in status: " + event.getStatus());
         }
+
+        List<Long> showIds = showRepository.findByEventIdOrderByShowIdAscWithLock(eventId).stream()
+                .map(Show::getShowId)
+                .toList();
+        bookingExpirationService.releaseHoldsOrRejectConfirmedForShows(
+                showIds,
+                "Cannot cancel event because confirmed bookings exist"
+        );
 
         event.setStatus(Event.EventStatus.CANCELLED);
         Event saved = eventRepository.save(event);
